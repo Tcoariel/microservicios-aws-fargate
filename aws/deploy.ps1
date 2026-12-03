@@ -18,7 +18,8 @@ function Save-Json($obj, $file) {
 }
 
 Write-Host "== 1. Imagenes Docker en ECR"
-aws ecr get-login-password | docker login --username AWS --password-stdin $registry
+$pw = aws ecr get-login-password
+docker login --username AWS --password $pw $registry
 foreach ($api in $apis.Keys) {
     aws ecr describe-repositories --repository-names $api 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) { aws ecr create-repository --repository-name $api | Out-Null }
@@ -26,7 +27,8 @@ foreach ($api in $apis.Keys) {
     docker push "$registry/${api}:latest"
 }
 
-Write-Host "== 2. Rol IAM de ejecucion de tareas"
+Write-Host "== 2. Roles IAM (rol vinculado de ECS y rol de ejecucion de tareas)"
+aws iam create-service-linked-role --aws-service-name ecs.amazonaws.com 2>$null | Out-Null
 $roleArn = aws iam get-role --role-name ecsTaskExecutionRole --query Role.Arn --output text 2>$null
 if ($LASTEXITCODE -ne 0) {
     $trust = Save-Json @{ Version = "2012-10-17"; Statement = @(@{ Effect = "Allow"; Principal = @{ Service = "ecs-tasks.amazonaws.com" }; Action = "sts:AssumeRole" }) } "$tmp\trust.json"
